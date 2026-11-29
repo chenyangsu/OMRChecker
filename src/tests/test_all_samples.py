@@ -1,117 +1,76 @@
-import os
-import shutil
-from glob import glob
+# Copyright (c) 2024-present Udayraj Deshmukh and other contributors
+# SPDX-License-Identifier: MIT
 
-from src.tests.utils import run_entry_point, setup_mocker_patches
+import ctypes.util
+from importlib.util import find_spec
+
+import pytest
+
+from src.tests.utils import assert_image_snapshot
+
+requires_easyocr = pytest.mark.skipif(
+    find_spec("easyocr") is None, reason="easyocr extra not installed"
+)
+requires_zbar = pytest.mark.skipif(
+    ctypes.util.find_library("zbar") is None, reason="native zbar not installed"
+)
 
 
-def read_file(path):
-    with open(path) as file:
-        return file.read()
+def sample(path, checked_dir=None, image_names=(), marks=()):
+    return pytest.param(path, checked_dir, image_names, id=path, marks=marks)
 
 
-def run_sample(mocker, sample_path):
-    setup_mocker_patches(mocker)
+SAMPLES = [
+    sample("1-mobile-camera"),
+    sample("2-omr-marker", "ScanBatch1/CheckedOMRs", ["camscanner-1.jpg"]),
+    sample("3-answer-key/bonus-marking"),
+    sample(
+        "3-answer-key/bonus-marking-grouping",
+        "CheckedOMRs",
+        ["IMG_20201116_143512.jpg"],
+    ),
+    sample("3-answer-key/using-csv"),
+    sample("3-answer-key/using-image"),
+    sample("3-answer-key/using-image-grouping", "CheckedOMRs", ["angle-1.jpg"]),
+    sample("3-answer-key/conditional-sets"),
+    sample("3-answer-key/weighted-answers"),
+    sample("experimental/1-timelines-and-dots/four-dots"),
+    sample("experimental/1-timelines-and-dots/two-dots-one-line"),
+    sample("experimental/1-timelines-and-dots/two-lines"),
+    sample("experimental/1-timelines-and-dots/warp-on-points"),
+    sample("experimental/2-template-shifts"),
+    sample("experimental/3-feature-based-alignment"),
+    sample("experimental/4-doc-refine/crop-curved"),
+    sample("experimental/5-ocr", marks=requires_easyocr),
+    sample("experimental/6-qrcode", marks=requires_zbar),
+    sample("experimental/8-sorting/alphabetical"),
+    sample("experimental/9-pdf"),
+    sample("community/Antibodyy"),
+    sample("community/celin-mampilly"),
+    sample("community/DomBrzezinski"),
+    sample("community/EricSoOSU"),
+    sample("community/ibrahimkilic"),
+    sample("community/Sandeep-1507"),
+    sample("community/Shamanth"),
+    sample("community/UmarFarootAPS"),
+    sample("community/JoyChopra1298"),
+    sample("community/dxuian"),
+    sample("community/samuelIkoli"),
+    sample("community/UPSC-mock"),
+]
 
-    input_path = os.path.join("samples", sample_path)
-    output_dir = os.path.join("outputs", sample_path)
-    if os.path.exists(output_dir):
-        print(
-            f"Warning: output directory already exists: {output_dir}. This may affect the test execution."
+
+@pytest.mark.parametrize(("sample_path", "checked_dir", "image_names"), SAMPLES)
+def test_run_sample(
+    run_sample, mocker, snapshot, image_snapshot, sample_path, checked_dir, image_names
+) -> None:
+    sample_outputs, output_dir = run_sample(mocker, sample_path)
+    assert snapshot == sample_outputs
+
+    # Note: image snapshots are updated using the --image-snapshot-update flag
+    for image_name in image_names:
+        checked_images_dir = output_dir / checked_dir
+        assert_image_snapshot(checked_images_dir, image_name, image_snapshot)
+        assert_image_snapshot(
+            checked_images_dir, f"colored/{image_name}", image_snapshot
         )
-
-    run_entry_point(input_path, output_dir)
-
-    sample_outputs = extract_sample_outputs(output_dir)
-
-    print(f"Note: removing output directory: {output_dir}")
-    shutil.rmtree(output_dir)
-
-    return sample_outputs
-
-
-EXT = "*.csv"
-
-
-def extract_sample_outputs(output_dir):
-    sample_outputs = {}
-    for _dir, _subdir, _files in os.walk(output_dir):
-        for file in glob(os.path.join(_dir, EXT)):
-            relative_path = os.path.relpath(file, output_dir)
-            sample_outputs[relative_path] = read_file(file)
-    return sample_outputs
-
-
-def test_run_answer_key_using_csv(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "answer-key/using-csv")
-    assert snapshot == sample_outputs
-
-
-def test_run_answer_key_weighted_answers(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "answer-key/weighted-answers")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample1(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample1")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample2(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample2")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample3(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample3")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample4(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample4")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample5(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample5")
-    assert snapshot == sample_outputs
-
-
-def test_run_sample6(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "sample6")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_Antibodyy(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/Antibodyy")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_ibrahimkilic(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/ibrahimkilic")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_Sandeep_1507(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/Sandeep-1507")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_Shamanth(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/Shamanth")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_UmarFarootAPS(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/UmarFarootAPS")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_UPSC_mock(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/UPSC-mock")
-    assert snapshot == sample_outputs
-
-
-def test_run_community_celin_mampilly(mocker, snapshot):
-    sample_outputs = run_sample(mocker, "community/celin-mampilly")
-    assert snapshot == sample_outputs
